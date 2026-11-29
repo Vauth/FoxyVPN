@@ -198,8 +198,8 @@ class SettingsStore(context: Context) {
     var dnsProvider: DnsProvider
         get() {
             val saved = prefs.getString(KEY_DNS_PROVIDER, null)
-            if (saved == "SYSTEM_DEFAULT" || saved == null) return DnsProvider.GOOGLE
-            return DnsProvider.entries.firstOrNull { it.name == saved } ?: DnsProvider.GOOGLE
+            if (saved == "SYSTEM_DEFAULT" || saved == null) return DnsProvider.QUAD9
+            return DnsProvider.entries.firstOrNull { it.name == saved } ?: DnsProvider.QUAD9
         }
         set(value) {
             prefs.edit().putString(KEY_DNS_PROVIDER, value.name).apply()
@@ -278,7 +278,7 @@ class SettingsStore(context: Context) {
             }
 
     var relayerProvider: String
-        get() = prefs.getString(KEY_RELAYER_PROVIDER, RELAYER_AUTOMATIC) ?: RELAYER_AUTOMATIC
+        get() = prefs.getString(KEY_RELAYER_PROVIDER, RELAYER_DIRECT) ?: RELAYER_DIRECT
         set(value) {
             prefs.edit().putString(KEY_RELAYER_PROVIDER, value.trim()).apply()
         }

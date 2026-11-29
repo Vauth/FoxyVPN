@@ -136,6 +136,18 @@ val DEFAULT_REMOTE_CONFIG =
         browser = DEFAULT_BROWSER,
     )
 
+private val TRUSTED_MOZILLA_DOMAINS = listOf("mozilla.org", "mozilla.com", "firefox.com")
+
+internal fun isTrustedMozillaUrl(value: String): Boolean =
+    runCatching {
+            val uri = java.net.URI(value.trim())
+            val host = uri.host?.lowercase(java.util.Locale.ROOT)?.removeSuffix(".") ?: return@runCatching false
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.rawUserInfo == null &&
+                TRUSTED_MOZILLA_DOMAINS.any { host == it || host.endsWith(".$it") }
+        }
+        .getOrDefault(false)
+
 object FoxyRemoteConfig {
     private const val TAG = "FoxyRemoteConfig"
     private const val FILE_NAME = "foxy_config.json"
@@ -270,14 +282,24 @@ object FoxyRemoteConfig {
             fun parseEndpoints(): EndpointsConfig {
                 val defaultEndpoints = EndpointsConfig()
                 val endpointsObj = root.optJSONObject("endpoints") ?: return defaultEndpoints
+
+                // Endpoints that carry account credentials or decide which VPN servers are used
+                // must stay on Mozilla-owned hosts. Anything else falls back to the built-in default.
+                fun JSONObject.mozillaUrl(key: String, fallback: String): String {
+                    val raw = optString(key, "").trim()
+                    if (raw.isEmpty()) return fallback
+                    if (isTrustedMozillaUrl(raw)) return raw
+                    AppLogger.w(TAG, "ignoring remote endpoint '$key': host is not a trusted Mozilla host")
+                    return fallback
+                }
                 val guardianObj = endpointsObj.optJSONObject("guardian")
                 val guardian =
                     if (guardianObj != null) {
                         val d = defaultEndpoints.guardian
                         GuardianEndpoints(
-                            token = guardianObj.optString("token", "").ifBlank { d.token },
-                            status = guardianObj.optString("status", "").ifBlank { d.status },
-                            activate = guardianObj.optString("activate", "").ifBlank { d.activate },
+                            token = guardianObj.mozillaUrl("token", d.token),
+                            status = guardianObj.mozillaUrl("status", d.status),
+                            activate = guardianObj.mozillaUrl("activate", d.activate),
                         )
                     } else defaultEndpoints.guardian
 
@@ -286,20 +308,20 @@ object FoxyRemoteConfig {
                     if (cpObj != null) {
                         val d = defaultEndpoints.controlPlane
                         ControlPlaneEndpoints(
-                            oauthToken = cpObj.optString("oauthToken", "").ifBlank { d.oauthToken },
-                            oauthFallback = cpObj.optString("oauthFallback", "").ifBlank { d.oauthFallback },
-                            authorization = cpObj.optString("authorization", "").ifBlank { d.authorization },
-                            recoveryStatus = cpObj.optString("recoveryStatus", "").ifBlank { d.recoveryStatus },
-                            sessionDestroy = cpObj.optString("sessionDestroy", "").ifBlank { d.sessionDestroy },
-                            login = cpObj.optString("login", "").ifBlank { d.login },
+                            oauthToken = cpObj.mozillaUrl("oauthToken", d.oauthToken),
+                            oauthFallback = cpObj.mozillaUrl("oauthFallback", d.oauthFallback),
+                            authorization = cpObj.mozillaUrl("authorization", d.authorization),
+                            recoveryStatus = cpObj.mozillaUrl("recoveryStatus", d.recoveryStatus),
+                            sessionDestroy = cpObj.mozillaUrl("sessionDestroy", d.sessionDestroy),
+                            login = cpObj.mozillaUrl("login", d.login),
                         )
                     } else defaultEndpoints.controlPlane
 
                 return EndpointsConfig(
                     guardian = guardian,
                     controlPlane = controlPlane,
-                    serverList = endpointsObj.optString("serverList", "").ifBlank { defaultEndpoints.serverList },
-                    productDetails = endpointsObj.optString("productDetails", "").ifBlank { defaultEndpoints.productDetails },
+                    serverList = endpointsObj.mozillaUrl("serverList", defaultEndpoints.serverList),
+                    productDetails = endpointsObj.mozillaUrl("productDetails", defaultEndpoints.productDetails),
                     exitCheck = endpointsObj.optString("exitCheck", "").ifBlank { defaultEndpoints.exitCheck },
                     latencyProbe = endpointsObj.optString("latencyProbe", "").ifBlank { defaultEndpoints.latencyProbe },
                 )
